@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>配信用スロットガチャ デモ</title>
+<style>
+  :root{
+    --bg:#0d0f1a; --panel:#171a2b; --line:#2a2f4a; --text:#eef0ff; --muted:#9aa0c3;
+    --N:#9aa3b5; --R:#4aa8ff; --SR:#ffc83d; --SSR:#ff4fd8;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{font-family:"Noto Sans JP","Hiragino Sans","Yu Gothic",sans-serif;background:var(--bg);color:var(--text);overflow:hidden}
+  body.obs{background:transparent}
+  body.obs .controls,body.obs .settings-btn,body.obs .history{display:none}
+
+  #stage{position:relative;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px}
+
+  /* ===== スロット筐体 ===== */
+  .machine{position:relative;padding:18px;border-radius:28px;background:linear-gradient(160deg,#2b2f4f,#151829);
+    box-shadow:0 0 0 3px #3a4070 inset,0 20px 60px rgba(0,0,0,.6)}
+  .machine.charging{animation:shake .08s linear infinite}
+  .reels{display:flex;gap:12px}
+  .reel{position:relative;width:170px;height:180px;overflow:hidden;border-radius:16px;background:#0a0c16;
+    box-shadow:inset 0 0 0 2px #333a63, inset 0 18px 24px rgba(0,0,0,.7), inset 0 -18px 24px rgba(0,0,0,.7)}
+  .strip{position:absolute;left:0;right:0;top:0;will-change:transform}
+  .cell{height:180px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}
+  .gem{width:80px;height:80px;border-radius:22px;transform:rotate(45deg);display:flex;align-items:center;justify-content:center;
+    box-shadow:0 0 0 4px rgba(255,255,255,.15) inset}
+  .gem span{transform:rotate(-45deg);font-weight:900;font-size:26px;color:#0d0f1a}
+  .cell .name{font-size:14px;font-weight:700;color:var(--muted);white-space:nowrap;max-width:150px;overflow:hidden;text-overflow:ellipsis}
+  .r-N .gem{background:var(--N)} .r-R .gem{background:var(--R)}
+  .r-SR .gem{background:linear-gradient(135deg,#fff3b0,var(--SR))}
+  .r-SSR .gem{background:linear-gradient(135deg,#ffe1fb,var(--SSR),#7a5cff)}
+  .r-Q .gem{background:linear-gradient(135deg,#3a4070,#22263d)} .r-Q .gem span{color:#9aa0c3}
+  .payline{position:absolute;inset:0;pointer-events:none}.payline::before,.payline::after{content:"";position:absolute;top:50%;margin-top:-9px;border:9px solid transparent}.payline::before{left:0;border-left-color:#ffc83d}.payline::after{right:0;border-right-color:#ffc83d}
+
+  /* ため（チャージ）ゲージ */
+  .charge{width:560px;height:14px;border-radius:7px;background:#1f2340;overflow:hidden;box-shadow:inset 0 0 0 2px #2e3460}
+  .charge i{display:block;height:100%;width:0;background:linear-gradient(90deg,#4aa8ff,#ff4fd8)}
+
+  /* 結果表示 */
+  .result{height:64px;display:flex;align-items:center;justify-content:center;gap:14px;font-size:30px;font-weight:900;opacity:0;transform:scale(.8);transition:.25s}
+  .result.show{opacity:1;transform:scale(1)}
+  .badge{padding:4px 14px;border-radius:999px;font-size:22px;color:#0d0f1a}
+
+  /* 10連の一覧 */
+  .multi.show ~ * {}
+  body.multi-mode .result{display:none}
+  .multi{display:none;grid-template-columns:repeat(5,110px);gap:10px}
+  .multi.show{display:grid}
+  .mcard{height:96px;border-radius:14px;background:#151829;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
+    opacity:0;transform:translateY(10px);transition:.25s;box-shadow:inset 0 0 0 2px #2a2f4a}
+  .mcard.show{opacity:1;transform:none}
+  .mcard .gem{width:46px;height:46px;border-radius:12px}
+  .mcard .gem span{font-size:13px}
+  .mcard .name{font-size:12px;color:var(--muted);white-space:nowrap;max-width:100px;overflow:hidden;text-overflow:ellipsis}
+  .mcard.r-SR{box-shadow:inset 0 0 0 2px var(--SR)} .mcard.r-SSR{box-shadow:inset 0 0 0 2px var(--SSR),0 0 18px var(--SSR)}
+
+  /* 演出用レイヤー */
+  #flash{position:fixed;inset:0;pointer-events:none;opacity:0;background:#000}
+  #cutin{position:fixed;left:0;right:0;top:50%;height:150px;margin-top:-75px;pointer-events:none;display:flex;align-items:center;justify-content:center;
+    font-size:72px;font-weight:900;letter-spacing:.08em;color:#fff;transform:translateX(-110%);
+    background:linear-gradient(90deg,transparent,rgba(122,92,255,.85) 20%,rgba(255,79,216,.9) 80%,transparent);
+    text-shadow:0 0 18px #ff4fd8,0 4px 0 #000}
+  #fx{position:fixed;inset:0;pointer-events:none}
+  .glow-SR .machine{box-shadow:0 0 0 3px var(--SR) inset,0 0 50px var(--SR)}
+  .glow-SSR .machine{box-shadow:0 0 0 3px var(--SSR) inset,0 0 80px var(--SSR)}
+
+  /* 操作パネル */
+  .controls{display:flex;gap:12px}
+  button{font:inherit;font-weight:900;border:0;border-radius:14px;padding:14px 26px;font-size:20px;cursor:pointer;color:#0d0f1a;background:linear-gradient(135deg,#ffe08a,#ffb13d)}
+  button.sub{background:#2a2f4a;color:var(--text)}
+  button:disabled{opacity:.45;cursor:default}
+  .hint{font-size:13px;color:var(--muted)}
+
+  .history{position:fixed;right:16px;top:16px;width:220px;max-height:60vh;overflow:auto;background:rgba(23,26,43,.9);border-radius:14px;padding:12px;font-size:13px}
+  .history h3{font-size:13px;color:var(--muted);margin-bottom:6px}
+  .history .counts{display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap}
+  .history li{list-style:none;padding:3px 0;border-bottom:1px solid #22263d}
+
+  .settings-btn{position:fixed;left:16px;top:16px;padding:8px 14px;font-size:14px}
+  .settings{position:fixed;left:16px;top:60px;width:340px;max-height:85vh;overflow:auto;background:var(--panel);border-radius:16px;padding:16px;display:none;box-shadow:0 12px 40px rgba(0,0,0,.5)}
+  .settings.show{display:block}
+  .settings h3{font-size:15px;margin:6px 0 10px}
+  .settings label{display:grid;grid-template-columns:56px 1fr 56px;align-items:center;gap:8px;margin-bottom:8px;font-weight:700}
+  .settings input[type=number]{width:100%;padding:6px;border-radius:8px;border:1px solid var(--line);background:#0f1222;color:var(--text)}
+  .settings textarea{width:100%;height:46px;padding:6px;border-radius:8px;border:1px solid var(--line);background:#0f1222;color:var(--text);font:inherit;font-size:12px;margin-bottom:8px}
+  .settings .sum{font-size:13px;color:var(--muted);margin-bottom:8px}
+  .settings .sum.bad{color:#ff7a7a}
+  .settings .row{display:flex;gap:8px;flex-wrap:wrap}
+  .settings .row button{font-size:14px;padding:8px 14px}
+
+  @keyframes shake{0%{transform:translate(0,0)}25%{transform:translate(2px,-1px)}50%{transform:translate(-2px,1px)}75%{transform:translate(1px,2px)}100%{transform:translate(0,0)}}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="machine" id="machine">
+    <div class="reels">
+      <div class="reel"><div class="strip" id="s0"></div><div class="payline"></div></div>
+      <div class="reel"><div class="strip" id="s1"></div><div class="payline"></div></div>
+      <div class="reel"><div class="strip" id="s2"></div><div class="payline"></div></div>
+    </div>
+  </div>
+  <div class="charge"><i id="chargeBar"></i></div>
+  <div class="result" id="result"></div>
+  <div class="multi" id="multi"></div>
+  <div class="controls">
+    <button id="btn1">ガチャを回す</button>
+    <button id="btn10" class="sub">10連</button>
+  </div>
+  <p class="hint">スペースキーでも回せます ／ OBSで使うときはURLの末尾に <b>?obs=1</b>（背景が透明になり、操作パネルが隠れます）</p>
+</div>
+
+<button class="sub settings-btn" id="settingsBtn">確率・景品の設定</button>
+<div class="settings" id="settings"></div>
+
+<div class="history" id="history"><h3>排出履歴</h3><div class="counts" id="counts"></div><ul id="log"></ul></div>
+
+<div id="flash"></div>
+<div id="cutin"></div>
+<canvas id="fx"></canvas>
+
+<script>
+/* ========== 設定（デフォルト値） ========== */
+const RARITIES = ["N","R","SR","SSR"];
+const DEFAULTS = {
+  rates: { N: 60, R: 30, SR: 8, SSR: 2 },   // 排出確率（%）
+  items: {
+    N:   ["ステッカー","缶バッジ","しおり"],
+    R:   ["アクリルキーホルダー","ポストカード"],
+    SR:  ["サイン色紙","ボイスメッセージ"],
+    SSR: ["次回配信のリクエスト権"]
+  },
+  sound: true
+};
+const STORE_KEY = "gachaDemoConfig.v1";
+
+function loadConfig(){
+  let cfg = structuredClone(DEFAULTS);
+  try{
+    const saved = JSON.parse(localStorage.getItem(STORE_KEY) || "null");
+    if(saved) cfg = { ...cfg, ...saved, rates:{...cfg.rates,...saved.rates}, items:{...cfg.items,...saved.items} };
+  }catch(e){}
+  // URLパラメータでも上書きできる（OBSのURLに書いておける）例：?ssr=3&sr=10
+  const q = new URLSearchParams(location.search);
+  for(const r of RARITIES){ const v = q.get(r.toLowerCase()); if(v!==null && !isNaN(+v)) cfg.rates[r] = +v; }
+  return cfg;
+}
+function saveConfig(){ try{ localStorage.setItem(STORE_KEY, JSON.stringify(config)); }catch(e){} }
+let config = loadConfig();
+
+/* ========== 抽選ロジック ========== */
+// 暗号学的に安全な乱数（0以上1未満）
+function rand(){ const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] / 2**32; }
+function pickRarity(rates = config.rates){
+  const total = RARITIES.reduce((s,r)=>s + Math.max(0, +rates[r] || 0), 0);
+  let x = rand() * total;
+  for(const r of RARITIES){ x -= Math.max(0, +rates[r] || 0); if(x < 0) return r; }
+  return RARITIES[0];
+}
+function pickItem(r){ const list = config.items[r].filter(Boolean); return list.length ? list[Math.floor(rand()*list.length)] : r; }
+function draw(){ const rarity = pickRarity(); return { rarity, name: pickItem(rarity) }; }
+window.__gacha = { pickRarity, draw };   // 検証用
+
+/* ========== 画面部品 ========== */
+const $ = id => document.getElementById(id);
+const CELL_H = 180;
+function cellHTML(r, name){ return `<div class="cell r-${r}"><div class="gem"><span>${r}</span></div><div class="name">${escapeHTML(name)}</div></div>`; }
+function escapeHTML(s){ return String(s).replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function fillStrip(el, finalCell, length){
+  let html = "";
+  for(let i=0;i<length;i++){ const r = RARITIES[Math.floor(rand()*4)]; html += cellHTML(r, pickItem(r)); }
+  el.innerHTML = html + finalCell;
+  el.style.transition = "none"; el.style.transform = "translateY(0)";
+}
+
+/* ========== 効果音（Web Audioで合成。音声ファイル不要） ========== */
+let actx = null;
+function beep(freq, dur=0.08, type="square", vol=0.05, when=0){
+  if(!config.sound) return;
+  try{
+    actx = actx || new (window.AudioContext||window.webkitAudioContext)();
+    const t = actx.currentTime + when, o = actx.createOscillator(), g = actx.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(actx.destination); o.start(t); o.stop(t + dur);
+  }catch(e){}
+}
+function fanfare(r){
+  const seq = { N:[523], R:[523,659], SR:[523,659,784], SSR:[523,659,784,1047,1319] }[r];
+  seq.forEach((f,i)=>beep(f, .18, "triangle", .08, i*.12));
+}
+
+/* ========== 演出 ========== */
+const sleep = ms => new Promise(res=>setTimeout(res, ms));
+async function charge(ms){
+  const bar = $("chargeBar"); $("machine").classList.add("charging");
+  const start = performance.now();
+  while(true){
+    const p = Math.min(1, (performance.now()-start)/ms);
+    bar.style.width = (p*100)+"%";
+    if(Math.floor(p*12) !== Math.floor((p-0.02)*12)) beep(300 + p*600, .05, "square", .03);
+    if(p >= 1) break;
+    await new Promise(requestAnimationFrame);
+  }
+  $("machine").classList.remove("charging");
+}
+async function spinReels(final){
+  // 3本のリールに同じ結果を止める。止まるタイミングを少しずつずらす
+  const strips = [0,1,2].map(i=>$("s"+i));
+  const lengths = [24, 30, 36];
+  const cell = cellHTML(final.rarity, final.name);
+  strips.forEach((s,i)=>fillStrip(s, cell, lengths[i]));
+  await new Promise(requestAnimationFrame);
+  const durations = [1400, 1900, final.rarity==="SSR" ? 3200 : 2400];   // SSRは最後のリールを長く引っぱる
+  strips.forEach((s,i)=>{
+    s.style.transition = `transform ${durations[i]}ms cubic-bezier(.12,.75,.15,1)`;
+    s.style.transform = `translateY(-${lengths[i]*CELL_H}px)`;
+  });
+  const tick = setInterval(()=>beep(880, .02, "square", .02), 90);
+  for(let i=0;i<3;i++){ await sleep(durations[i] - (i ? durations[i-1] : 0)); beep(220, .1, "sawtooth", .06); }
+  clearInterval(tick);
+}
+async function ssrBlackout(){
+  // いわゆる「プチュン」：一瞬画面を落としてからカットイン
+  const f = $("flash");
+  f.style.transition = "none"; f.style.background = "#000"; f.style.opacity = 1;
+  beep(60, .4, "sine", .2);
+  await sleep(550);
+  f.style.background = "#fff"; await sleep(60);
+  f.style.transition = "opacity .5s"; f.style.opacity = 0;
+}
+async function cutin(text){
+  const c = $("cutin"); c.textContent = text;
+  c.animate([{transform:"translateX(-110%)"},{transform:"translateX(0)",offset:.25},{transform:"translateX(0)",offset:.75},{transform:"translateX(110%)"}],
+    {duration:1600, easing:"cubic-bezier(.2,.8,.2,1)"});
+  await sleep(1600);
+}
+/* 紙吹雪 */
+const fx = $("fx"), ctx = fx.getContext("2d"); let parts = [];
+function resize(){ fx.width = innerWidth; fx.height = innerHeight; } addEventListener("resize", resize); resize();
+function confetti(r){
+  const colors = r==="SSR" ? ["#ff4fd8","#7a5cff","#fff","#ffe08a"] : ["#ffc83d","#fff3b0","#fff"];
+  const n = r==="SSR" ? 220 : 90;
+  for(let i=0;i<n;i++) parts.push({x:innerWidth/2, y:innerHeight*0.45, vx:(rand()-.5)*14, vy:-rand()*14-4, g:.35, s:4+rand()*6, c:colors[i%colors.length], life:120+rand()*60, rot:rand()*6});
+}
+(function loop(){
+  ctx.clearRect(0,0,fx.width,fx.height);
+  parts = parts.filter(p=>p.life-- > 0);
+  for(const p of parts){ p.vy += p.g; p.x += p.vx; p.y += p.vy; p.rot += .2;
+    ctx.save(); ctx.translate(p.x,p.y); ctx.rotate(p.rot); ctx.fillStyle = p.c; ctx.fillRect(-p.s/2,-p.s/2,p.s,p.s*0.6); ctx.restore(); }
+  requestAnimationFrame(loop);
+})();
+
+/* ========== 1回分の流れ ========== */
+let busy = false;
+function setBusy(b){ busy = b; $("btn1").disabled = $("btn10").disabled = b; }
+function showResult(r, name){
+  const el = $("result");
+  el.innerHTML = `<span class="badge" style="background:var(--${r})">${r}</span><span>${escapeHTML(name)}</span>`;
+  el.classList.add("show");
+}
+const rank = r => RARITIES.indexOf(r);
+
+async function play(count){
+  if(busy) return; setBusy(true);
+  const results = Array.from({length:count}, draw);
+  const best = results.reduce((a,b)=> rank(b.rarity) > rank(a.rarity) ? b : a);
+  const stage = $("stage");
+  stage.classList.remove("glow-SR","glow-SSR"); $("result").classList.remove("show");
+  $("multi").classList.remove("show"); $("multi").innerHTML = ""; document.body.classList.toggle("multi-mode", count > 1);
+  $("chargeBar").style.width = "0";
+
+  // 1. ため（SSR確定時は少し長くして期待感を出す）
+  await charge(best.rarity==="SSR" ? 1500 : 1000);
+  // 2. リール回転（10連のときは一番良い結果をリールに出す）
+  await spinReels(best);
+  // 3. レア度別の演出
+  if(best.rarity==="SSR"){ await ssrBlackout(); cutin("SSR 確定!!"); }
+  if(rank(best.rarity) >= 2){ stage.classList.add("glow-"+best.rarity); confetti(best.rarity); }
+  fanfare(best.rarity);
+  // 4. 結果表示
+  if(count === 1){ showResult(best.rarity, best.name); }
+  else {
+    const m = $("multi");
+    m.innerHTML = results.map(x=>`<div class="mcard r-${x.rarity}"><div class="gem"><span>${x.rarity}</span></div><div class="name">${escapeHTML(x.name)}</div></div>`).join("");
+    m.classList.add("show");
+    for(const c of m.children){ await sleep(90); c.classList.add("show"); beep(660,.04,"triangle",.04); }
+  }
+  results.forEach(addHistory);
+  await sleep(400); setBusy(false);
+}
+
+/* ========== 排出履歴 ========== */
+const counts = { N:0, R:0, SR:0, SSR:0 };
+function addHistory(x){
+  counts[x.rarity]++;
+  const li = document.createElement("li");
+  li.innerHTML = `<b style="color:var(--${x.rarity})">${x.rarity}</b> ${escapeHTML(x.name)}`;
+  $("log").prepend(li);
+  while($("log").children.length > 50) $("log").lastChild.remove();
+  $("counts").innerHTML = RARITIES.map(r=>`<span style="color:var(--${r})">${r}: ${counts[r]}</span>`).join("");
+}
+
+/* ========== 設定パネル ========== */
+function renderSettings(){
+  const s = $("settings");
+  s.innerHTML = `<h3>排出確率（%）</h3>` +
+    RARITIES.map(r=>`<label><span style="color:var(--${r})">${r}</span><input type="number" min="0" step="0.1" data-rate="${r}" value="${config.rates[r]}"><span></span></label>`).join("") +
+    `<p class="sum" id="sum"></p><h3>景品（1行に1つ）</h3>` +
+    RARITIES.map(r=>`<div style="font-size:12px;color:var(--${r});font-weight:700">${r}</div><textarea data-items="${r}">${escapeHTML(config.items[r].join("\n"))}</textarea>`).join("") +
+    `<label style="grid-template-columns:auto 1fr"><input type="checkbox" id="sound" ${config.sound?"checked":""}> 効果音を鳴らす</label>
+     <div class="row"><button id="save">保存</button><button class="sub" id="reset">初期値に戻す</button><button class="sub" id="sim">1万回シミュレーション</button></div>
+     <p class="sum" id="simOut" style="margin-top:8px"></p>`;
+  const updateSum = ()=>{
+    const t = RARITIES.reduce((a,r)=>a + (+s.querySelector(`[data-rate=${r}]`).value || 0), 0);
+    const el = $("sum"); el.textContent = `合計：${Math.round(t*10)/10}%` + (Math.abs(t-100) > 0.001 ? "（100%になるように調整してください）" : "");
+    el.classList.toggle("bad", Math.abs(t-100) > 0.001);
+  };
+  s.querySelectorAll("[data-rate]").forEach(i=>i.addEventListener("input", updateSum)); updateSum();
+  $("save").onclick = ()=>{
+    RARITIES.forEach(r=>{
+      config.rates[r] = Math.max(0, +s.querySelector(`[data-rate=${r}]`).value || 0);
+      config.items[r] = s.querySelector(`[data-items=${r}]`).value.split("\n").map(x=>x.trim()).filter(Boolean);
+    });
+    config.sound = $("sound").checked; saveConfig(); $("simOut").textContent = "保存しました";
+  };
+  $("reset").onclick = ()=>{ config = structuredClone(DEFAULTS); saveConfig(); renderSettings(); };
+  $("sim").onclick = ()=>{
+    const rates = {}; RARITIES.forEach(r=>rates[r] = +s.querySelector(`[data-rate=${r}]`).value || 0);
+    const c = {N:0,R:0,SR:0,SSR:0}; for(let i=0;i<10000;i++) c[pickRarity(rates)]++;
+    $("simOut").textContent = "1万回の結果：" + RARITIES.map(r=>`${r} ${(c[r]/100).toFixed(2)}%`).join(" / ");
+  };
+}
+$("settingsBtn").onclick = ()=>{ $("settings").classList.toggle("show"); if($("settings").classList.contains("show")) renderSettings(); };
+
+/* ========== 起動 ========== */
+if(new URLSearchParams(location.search).get("obs") === "1") document.body.classList.add("obs");
+[0,1,2].forEach(i=>fillStrip($("s"+i), `<div class="cell r-Q"><div class="gem"><span>?</span></div><div class="name">PUSH!</div></div>`, 0));
+$("btn1").onclick = ()=>play(1);
+$("btn10").onclick = ()=>play(10);
+addEventListener("keydown", e=>{ if(e.code==="Space" && !e.target.closest("input,textarea")){ e.preventDefault(); play(1); } });
+</script>
+</body>
+</html>
