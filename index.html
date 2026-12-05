@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>配信用スロットガチャ デモ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
   :root{
     --bg:#0d0f1a; --panel:#171a2b; --line:#2a2f4a; --text:#eef0ff; --muted:#9aa0c3;
@@ -11,7 +14,7 @@
   }
   *{box-sizing:border-box;margin:0;padding:0}
   html,body{height:100%}
-  body{font-family:"Noto Sans JP","Hiragino Sans","Yu Gothic",sans-serif;background:var(--bg);color:var(--text);overflow:hidden}
+  body{font-family:"Noto Sans JP","Noto Sans CJK JP",sans-serif;background:var(--bg);color:var(--text);overflow:hidden}
   body.obs{background:transparent}
   body.obs .controls,body.obs .settings-btn,body.obs .history{display:none}
 
@@ -28,8 +31,8 @@
   .cell{height:180px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}
   .gem{width:80px;height:80px;border-radius:22px;transform:rotate(45deg);display:flex;align-items:center;justify-content:center;
     box-shadow:0 0 0 4px rgba(255,255,255,.15) inset}
-  .gem span{transform:rotate(-45deg);font-weight:900;font-size:26px;color:#0d0f1a}
-  .cell .name{font-size:14px;font-weight:700;color:var(--muted);white-space:nowrap;max-width:150px;overflow:hidden;text-overflow:ellipsis}
+  .gem span{transform:rotate(-45deg);font-weight:700;font-size:26px;color:#0d0f1a}
+  .cell .name{font-size:14px;font-weight:500;color:var(--muted);white-space:nowrap;max-width:150px;overflow:hidden;text-overflow:ellipsis}
   .r-N .gem{background:var(--N)} .r-R .gem{background:var(--R)}
   .r-SR .gem{background:linear-gradient(135deg,#fff3b0,var(--SR))}
   .r-SSR .gem{background:linear-gradient(135deg,#ffe1fb,var(--SSR),#7a5cff)}
@@ -41,9 +44,9 @@
   .charge i{display:block;height:100%;width:0;background:linear-gradient(90deg,#4aa8ff,#ff4fd8)}
 
   /* 結果表示 */
-  .result{height:64px;display:flex;align-items:center;justify-content:center;gap:14px;font-size:30px;font-weight:900;opacity:0;transform:scale(.8);transition:.25s}
+  .result{height:64px;display:flex;align-items:center;justify-content:center;gap:14px;font-size:30px;font-weight:500;opacity:0;transform:scale(.8);transition:.25s}
   .result.show{opacity:1;transform:scale(1)}
-  .badge{padding:4px 14px;border-radius:999px;font-size:22px;color:#0d0f1a}
+  .badge{padding:4px 14px;border-radius:999px;font-size:22px;font-weight:700;color:#0d0f1a}
 
   /* 10連の一覧 */
   .multi.show ~ * {}
@@ -61,7 +64,7 @@
   /* 演出用レイヤー */
   #flash{position:fixed;inset:0;pointer-events:none;opacity:0;background:#000}
   #cutin{position:fixed;left:0;right:0;top:50%;height:150px;margin-top:-75px;pointer-events:none;display:flex;align-items:center;justify-content:center;
-    font-size:72px;font-weight:900;letter-spacing:.08em;color:#fff;transform:translateX(-110%);
+    font-size:72px;font-weight:700;letter-spacing:.08em;color:#fff;transform:translateX(-110%);
     background:linear-gradient(90deg,transparent,rgba(122,92,255,.85) 20%,rgba(255,79,216,.9) 80%,transparent);
     text-shadow:0 0 18px #ff4fd8,0 4px 0 #000}
   #fx{position:fixed;inset:0;pointer-events:none}
@@ -70,7 +73,7 @@
 
   /* 操作パネル */
   .controls{display:flex;gap:12px}
-  button{font:inherit;font-weight:900;border:0;border-radius:14px;padding:14px 26px;font-size:20px;cursor:pointer;color:#0d0f1a;background:linear-gradient(135deg,#ffe08a,#ffb13d)}
+  button{font:inherit;font-weight:500;border:0;border-radius:14px;padding:14px 26px;font-size:20px;cursor:pointer;color:#0d0f1a;background:linear-gradient(135deg,#ffe08a,#ffb13d)}
   button.sub{background:#2a2f4a;color:var(--text)}
   button:disabled{opacity:.45;cursor:default}
   .hint{font-size:13px;color:var(--muted)}
@@ -84,7 +87,7 @@
   .settings{position:fixed;left:16px;top:60px;width:340px;max-height:85vh;overflow:auto;background:var(--panel);border-radius:16px;padding:16px;display:none;box-shadow:0 12px 40px rgba(0,0,0,.5)}
   .settings.show{display:block}
   .settings h3{font-size:15px;margin:6px 0 10px}
-  .settings label{display:grid;grid-template-columns:56px 1fr 56px;align-items:center;gap:8px;margin-bottom:8px;font-weight:700}
+  .settings label{display:grid;grid-template-columns:56px 1fr 56px;align-items:center;gap:8px;margin-bottom:8px;font-weight:500}
   .settings input[type=number]{width:100%;padding:6px;border-radius:8px;border:1px solid var(--line);background:#0f1222;color:var(--text)}
   .settings textarea{width:100%;height:46px;padding:6px;border-radius:8px;border:1px solid var(--line);background:#0f1222;color:var(--text);font:inherit;font-size:12px;margin-bottom:8px}
   .settings .sum{font-size:13px;color:var(--muted);margin-bottom:8px}
@@ -310,7 +313,7 @@ function renderSettings(){
   s.innerHTML = `<h3>排出確率（%）</h3>` +
     RARITIES.map(r=>`<label><span style="color:var(--${r})">${r}</span><input type="number" min="0" step="0.1" data-rate="${r}" value="${config.rates[r]}"><span></span></label>`).join("") +
     `<p class="sum" id="sum"></p><h3>景品（1行に1つ）</h3>` +
-    RARITIES.map(r=>`<div style="font-size:12px;color:var(--${r});font-weight:700">${r}</div><textarea data-items="${r}">${escapeHTML(config.items[r].join("\n"))}</textarea>`).join("") +
+    RARITIES.map(r=>`<div style="font-size:12px;color:var(--${r});font-weight:500">${r}</div><textarea data-items="${r}">${escapeHTML(config.items[r].join("\n"))}</textarea>`).join("") +
     `<label style="grid-template-columns:auto 1fr"><input type="checkbox" id="sound" ${config.sound?"checked":""}> 効果音を鳴らす</label>
      <div class="row"><button id="save">保存</button><button class="sub" id="reset">初期値に戻す</button><button class="sub" id="sim">1万回シミュレーション</button></div>
      <p class="sum" id="simOut" style="margin-top:8px"></p>
